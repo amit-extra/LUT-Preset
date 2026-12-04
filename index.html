@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stillmatch · Reference color matcher</title>
+  <meta name="theme-color" content="#151719">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./assets/icon-192.png">
+  <script src="./assets/install.js" defer></script>
   <link rel="stylesheet" href="./assets/style.css">
   <script src="./assets/grade.js" defer></script>
   <script src="./assets/basic.js" defer></script>
@@ -15,6 +19,7 @@
 <main>
   <h1>Reference color match</h1>
   <p class="intro" id="intro">Match a shot to a reference still and export a 3D LUT.</p>
+  <button type="button" id="installApp" hidden>Install Stillmatch</button>
   <label class="workflow">Export for
     <select id="workflow"><option value="resolve">DaVinci Resolve Free · LUT</option><option value="photo">Adobe Lightroom · Photo preset</option></select>
   </label>
