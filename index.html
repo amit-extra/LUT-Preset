@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stillmatch · Reference color matcher</title>
+  <link rel="stylesheet" href="./assets/style.css">
+  <script src="./assets/grade.js" defer></script>
+  <script src="./assets/basic.js" defer></script>
+  <script src="./assets/lightroom.js" defer></script>
+  <script src="./assets/app.js" defer></script>
+</head>
+<body>
+<header><span class="brand"><i aria-hidden="true"></i> Stillmatch</span><a class="choose" href="./downloads/Stillmatch-Premiere.ccx" download>Download Premiere plugin</a></header>
+<main>
+  <h1>Reference color match</h1>
+  <p class="intro" id="intro">Match a shot to a reference still and export a 3D LUT.</p>
+  <label class="workflow">Export for
+    <select id="workflow"><option value="resolve">DaVinci Resolve Free · LUT</option><option value="photo">Adobe Lightroom · Photo preset</option></select>
+  </label>
+  <div class="workspace">
+    <section class="panel">
+      <div class="heading"><h2 id="previewTitle">Shot preview</h2><label class="choose"><span id="shotLabel">Choose clip or still</span><input id="shotFile" type="file" accept="image/*,video/*,.mov,.mkv,.mxf,.braw"></label><button id="capture" hidden>Capture playhead frame</button></div>
+      <div class="viewer" id="viewer">
+        <p id="shotEmpty" class="placeholder">Choose a video or an exported frame</p>
+        <div id="comparison" hidden>
+          <canvas id="graded" aria-label="Graded shot"></canvas>
+          <canvas id="original" aria-label="Original shot"></canvas>
+          <div id="divider" aria-hidden="true" hidden></div>
+        </div>
+      </div>
+      <p id="shotInfo" class="caption" aria-live="polite">No shot selected</p>
+      <div id="transport" hidden>
+        <label for="time">Preview frame <output id="timeText"></output></label>
+        <input id="time" type="range" min="0" max="1" step="0.01" value="0">
+        <button id="useFrame" disabled>Use this frame for matching</button>
+        <span id="sampleTime" class="caption"></span>
+      </div>
+      <div class="compare"><label for="split">Before / after split</label><input id="split" type="range" step="any" value="50" disabled></div>
+    </section>
+    <aside class="panel">
+      <div class="heading"><h2>Reference</h2><label class="choose">Choose image<input id="refFile" type="file" accept="image/*"></label><button id="pickReference" hidden>Choose JPEG or PNG</button></div>
+      <div class="refbox"><canvas id="reference" hidden aria-label="Reference still"></canvas><p id="refEmpty" class="placeholder">Choose the look to match</p></div>
+      <p id="refInfo" class="caption" aria-live="polite">No reference selected</p>
+      <div class="settings">
+        <label id="premiereModeLabel" class="workflow" hidden>Match with
+          <select id="premiereMode"><option value="basic">Lumetri Basic Correction</option><option value="lut">3D LUT</option></select>
+        </label>
+        <label for="strength">Match strength <output id="strengthText">100%</output></label>
+        <input id="strength" type="range" value="100" disabled>
+        <details id="basicValues" hidden><summary>Calculated slider values</summary><p id="basicNumbers"></p></details>
+        <button class="export" id="applyBasic" hidden disabled>Apply correction to selected clip</button>
+        <button class="export" id="export" disabled><span id="exportLabel">Export .cube LUT</span><span aria-hidden="true">↓</span></button>
+        <p class="caption" id="status" role="status">Select both inputs to build your LUT.</p>
+      </div>
+    </aside>
+  </div>
+  <details id="resolveHelp"><summary>How to apply the grade in Resolve Free</summary>
+    <ol>
+      <li>Use a reference and source frame in the same SDR display space. For log or RAW, first normalize your shot in Resolve and export a PNG still from the Gallery. This also works for clips your browser cannot decode.</li>
+      <li>Choose both files above. For a video, scrub to a representative frame and select <b>Use this frame for matching</b>. Scrub elsewhere to check how the fixed grade holds up. Drag anywhere on the preview to see the original on the left and the grade on the right.</li>
+      <li>Set the strength and export the LUT. In Resolve, go to <b>Project Settings → Color Management → Lookup Tables → Open LUT Folder</b>. Copy the downloaded .cube there, then click <b>Update Lists</b>.</li>
+      <li>On the Color page, add a serial node to the clip. Right-click the node, open <b>LUT</b>, and select the exported name. Feed this node the same SDR encoding as the sampled frame. In a wide-gamut timeline, use color space transforms into and back out of that encoding around the LUT.</li>
+    </ol>
+    <p>A single still can guide overall contrast, saturation, and color casts. Lighting, masks, grain, and local edits need separate adjustments. Similar subjects and lighting usually give a closer match. Processing stays on this device.</p>
+  </details>
+  <details id="premiereHelp" hidden><summary>Apply the match in Premiere Pro</summary>
+    <p>Capture a representative SDR frame before adding the new look. The capture includes visible tracks and existing effects. For log footage, first normalize it to the SDR color space you intend to grade.</p>
+    <p>Select the timeline clip covering the captured frame, choose your reference and click <b>Apply correction to selected clip</b>. Stillmatch adds a Lumetri Color effect with editable white balance, tone, and saturation settings. Review the rendered grade in the Program Monitor. The slider mapping currently supports English Lumetri controls.</p>
+    <p>For a LUT, choose <b>3D LUT</b>, save the file and load it through <b>Lumetri Color → Creative → Look → Browse</b>.</p>
+  </details>
+  <details id="photoHelp" hidden><summary>How to use the Lightroom preset</summary>
+    <ol>
+      <li>Choose your reference image. To tailor the preset to a particular photo, add that photo and compare the result with the draggable divider. For a RAW original, use an sRGB JPEG exported from Lightroom with the starting profile and white balance you plan to use.</li>
+      <li>Adjust match strength and export the .xmp. The preset contains editable red, green, and blue point curves and saturation. Lightroom's profile and tone processing can change how these adjustments look.</li>
+      <li>In Lightroom desktop, choose <b>File → Import Profiles &amp; Presets</b>. In Lightroom Classic, open <b>Develop → Presets → + → Import Presets</b>. Select the .xmp, then apply it from the <b>Stillmatch</b> preset group.</li>
+    </ol>
+  </details>
+</main>
+</body>
+</html>
