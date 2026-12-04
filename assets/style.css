@@ -27,3 +27,12 @@ button:enabled:hover,.choose:hover{border-color:var(--accent)}button:focus-visib
 output{color:var(--accent);font-variant-numeric:tabular-nums}#sampleTime{margin-left:6px}.export{width:100%;margin:15px 0 0;display:flex;justify-content:space-between;background:var(--accent);color:#202918;border:0;padding:11px 14px;font-size:15px}
 details{margin:18px 0;color:var(--muted)}summary{font-weight:600;cursor:pointer;color:#eceee8}li{padding:3px 0}details p{max-width:90ch}
 @media(max-width:760px){.workspace{grid-template-columns:1fr}.panel{padding:14px}.refbox{max-height:240px}.intro{margin-bottom:18px}}
+
+#regionPanel{margin-top:16px}
+#regionPanel .heading{margin-bottom:0}
+.region-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.region-grid h3{font-size:14px;margin:12px 0 6px}
+.region-grid canvas{display:block;width:100%;height:auto;cursor:crosshair;border-radius:6px}
+.region-grid canvas:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:600px){.region-grid{grid-template-columns:1fr}}
+.region-ai{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}

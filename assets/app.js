@@ -10,6 +10,18 @@
   const ref = {url:null, media:null, stats:null, name:""};
   let pixels = null, table = null, photoModel = null, pending = false;
   const photoMode = () => el("workflow").value === "photo";
+  const regionsEnabled = () => !premiereHost && !photoMode();
+  const regionMode = () => regionsEnabled() && el("matchMode").value === "regions";
+  const pairs = [];
+  let pendingPoint = null;
+  let suggestions = [];
+  let aiRun = null;
+  let aiStatus = "";
+  const limitPairs = 6;
+  const pickers = [
+    {canvas:el("shotRegions"),side:shot,key:"shot",cursor:null},
+    {canvas:el("refRegions"),side:ref,key:"ref",cursor:null}
+  ];
   const canCompare = () => Boolean(pixels && (table || photoModel || basicModel));
   const isVideo = media => media instanceof HTMLVideoElement;
   const pct = id => Number(el(id).value)/100;
@@ -29,7 +41,8 @@
   function sample(side) {
     const canvas = document.createElement("canvas");
     const ctx = draw(side.media, canvas, 384);
-    const bytes = ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    side.frame = ctx.getImageData(0,0,canvas.width,canvas.height);
+    const bytes = side.frame.data;
     side.stats = Grade.analyze(bytes);
     side.bytes = bytes;
   }
@@ -69,9 +82,199 @@
     pending = true;
     requestAnimationFrame(render);
   }
+  function drawPicker(picker) {
+    const {canvas,side,key,cursor} = picker;
+    if (!side.frame) return;
+    canvas.width = side.frame.width;
+    canvas.height = side.frame.height;
+    const ctx = canvas.getContext("2d");
+    ctx.putImageData(side.frame,0,0);
+    const radius = Grade.regionRadius(side.frame);
+    function marker(point, label, color) {
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#151719";
+      ctx.strokeRect(point.x-radius,point.y-radius,radius*2,radius*2);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = color;
+      ctx.strokeRect(point.x-radius,point.y-radius,radius*2,radius*2);
+      ctx.font = "bold 13px sans-serif";
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "center";
+      ctx.lineWidth = 3;
+      ctx.strokeText(label,point.x,point.y);
+      ctx.fillStyle = color;
+      ctx.fillText(label,point.x,point.y);
+    }
+    pairs.forEach((pair,index) => marker(pair[key],String(index+1),"#c8eb94"));
+    suggestions.forEach((pair,index) => marker(pair[key],"AI "+(index+1),"#bac1f0"));
+    if (key === "shot" && pendingPoint) marker(pendingPoint,String(pairs.length+1),"#fff");
+    if (cursor && canvas === document.activeElement) marker(cursor,"+","#bac1f0");
+  }
+  function updateRegions() {
+    const visible = regionMode() && shot.frame && ref.frame;
+    el("matchModeLabel").hidden = !regionsEnabled();
+    el("regionPanel").hidden = !visible;
+    if (!visible) return;
+    el("suggestRegions").disabled = Boolean(aiRun) || pairs.length >= limitPairs;
+    el("useSuggestions").hidden = suggestions.length === 0;
+    el("dismissSuggestions").hidden = suggestions.length === 0;
+    el("regionAiStatus").textContent = aiStatus;
+    el("undoRegion").disabled = !pendingPoint && !pairs.length;
+    el("clearRegions").disabled = el("undoRegion").disabled;
+    const hint = pendingPoint ? "Select the corresponding area in the reference photo." :
+      pairs.length === limitPairs ? "Six pairs selected. Undo or clear pairs to replace them." :
+        "Select an area in the source frame, then the comparable area in the reference. Pair similar surfaces, such as road with road.";
+    el("regionHint").textContent = pairs.length ? pairs.length+" paired · "+hint : hint;
+    pickers.forEach(drawPicker);
+  }
+  function selectPoint(picker,point) {
+    if (!regionMode() || !shot.frame || !ref.frame || pairs.length >= limitPairs) return;
+    clearSuggestions();
+    if (picker.key === "shot") pendingPoint = point;
+    else if (pendingPoint) {
+      try {
+        pairs.push(fitPair({shot:pendingPoint,ref:point}));
+      } catch (error) {
+        el("regionHint").textContent = error.message+" Select another region.";
+        return;
+      }
+      pendingPoint = null;
+    } else {
+      el("regionHint").textContent = "Choose the source region first.";
+      return;
+    }
+    rebuild();
+  }
+  for (const picker of pickers) {
+    const {canvas} = picker;
+    canvas.onclick = event => {
+      const rect = canvas.getBoundingClientRect();
+      selectPoint(picker,{
+        x:Math.min(canvas.width-1,Math.floor((event.clientX-rect.left)*canvas.width/rect.width)),
+        y:Math.min(canvas.height-1,Math.floor((event.clientY-rect.top)*canvas.height/rect.height))
+      });
+    };
+    canvas.onfocus = () => {
+      picker.cursor ??= {x:Math.floor(canvas.width/2),y:Math.floor(canvas.height/2)};
+      drawPicker(picker);
+    };
+    canvas.onblur = () => drawPicker(picker);
+    canvas.onkeydown = event => {
+      const directions = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        selectPoint(picker,picker.cursor ? {...picker.cursor} : {x:Math.floor(canvas.width/2),y:Math.floor(canvas.height/2)});
+      } else if (Object.hasOwn(directions,event.key)) {
+        event.preventDefault();
+        const [x,y] = directions[event.key];
+        picker.cursor ??= {x:Math.floor(canvas.width/2),y:Math.floor(canvas.height/2)};
+        const step = event.shiftKey ? 15 : 4;
+        picker.cursor.x = Math.max(0,Math.min(canvas.width-1,picker.cursor.x+x*step));
+        picker.cursor.y = Math.max(0,Math.min(canvas.height-1,picker.cursor.y+y*step));
+        drawPicker(picker);
+      }
+    };
+  }
+  function fitPair(pair) {
+    const source = Grade.analyzeRegions(shot.frame,[pair.shot]);
+    const target = Grade.analyzeRegions(ref.frame,[pair.ref]);
+    return {...pair,table:Grade.build(source,target,true)};
+  }
+  function clearSuggestions() {
+    aiRun = null;
+    suggestions = [];
+    aiStatus = "";
+  }
+  function resetRegions() {
+    clearSuggestions();
+    pairs.length = 0;
+    pendingPoint = null;
+    for (const picker of pickers) picker.cursor = null;
+  }
+  el("matchMode").onchange = () => {
+    clearSuggestions();
+    rebuild();
+  };
+  el("suggestRegions").onclick = async () => {
+    if (aiRun || !regionMode() || !shot.frame || !ref.frame || pairs.length >= limitPairs) return;
+    const run = {};
+    const source = shot.frame, reference = ref.frame;
+    suggestions = [];
+    aiRun = run;
+    aiStatus = "Loading AI matcher…";
+    updateRegions();
+    try {
+      const {suggestRegions} = await import("./region-ai.mjs");
+      if (aiRun !== run) return;
+      const candidates = await suggestRegions(source,reference,limitPairs,message => {
+        if (aiRun !== run) return;
+        aiStatus = message;
+        updateRegions();
+      });
+      if (aiRun !== run) return;
+      const near = (a,b,frame) => Math.hypot(a.x-b.x,a.y-b.y) < 2*Grade.regionRadius(frame);
+      suggestions = candidates.filter(candidate => !pairs.some(pair =>
+        near(pair.shot,candidate.shot,source) || near(pair.ref,candidate.ref,reference)
+      )).slice(0,limitPairs-pairs.length);
+      aiStatus = suggestions.length ?
+        "Review the numbered AI suggestions. Use them as a group, or dismiss them and pick your own." :
+        "No new confident matches found. Pick comparable areas manually.";
+    } catch (error) {
+      if (aiRun === run) {
+        console.warn("Stillmatch region matcher:",error);
+        aiStatus = location.protocol === "file:" ?
+          "AI needs Stillmatch opened from a website or localhost. Manual pairing is available here." :
+          "The AI model could not run. Check your connection and try again, or pair regions manually.";
+      }
+    } finally {
+      if (aiRun === run) {
+        aiRun = null;
+        updateRegions();
+      }
+    }
+  };
+  el("useSuggestions").onclick = () => {
+    if (!regionMode() || !suggestions.length) return;
+    let added = 0;
+    for (const pair of suggestions) {
+      try {
+        pairs.push(fitPair(pair));
+        added++;
+      } catch (error) {
+        console.warn("Skipping an unusable suggested region:",error);
+      }
+    }
+    clearSuggestions();
+    pendingPoint = null;
+    aiStatus = added ? added+" AI pair(s) added. Undo to remove pairs from the end." :
+      "The suggested regions had no usable pixels. Pick areas manually.";
+    rebuild();
+  };
+  el("dismissSuggestions").onclick = () => {
+    clearSuggestions();
+    updateRegions();
+  };
+  el("undoRegion").onclick = () => {
+    clearSuggestions();
+    if (pendingPoint) pendingPoint = null;
+    else pairs.pop();
+    rebuild();
+  };
+  el("clearRegions").onclick = () => {
+    resetRegions();
+    rebuild();
+  };
+  function regionTable() {
+    if (!pairs.length) return null;
+    const result = new Float32Array(pairs[0].table.length);
+    for (const pair of pairs) {
+      for (let i = 0; i < result.length; i++) result[i] += pair.table[i]/pairs.length;
+    }
+    return result;
+  }
   function rebuild() {
     basicModel = basicMode() && shot.stats && ref.stats ? BasicCorrection.fit(shot.stats,ref.stats) : null;
-    table = !photoMode() && !basicMode() && shot.stats && ref.stats ? Grade.build(shot.stats,ref.stats) : null;
+    table = regionMode() ? regionTable() : !photoMode() && !basicMode() && shot.stats && ref.stats ? Grade.build(shot.stats,ref.stats) : null;
     photoModel = photoMode() && ref.bytes ? Lightroom.fit(shot.bytes,ref.bytes) : null;
     comparison.classList.toggle("draggable", canCompare());
     splitControl.disabled = !canCompare();
@@ -82,6 +285,9 @@
     el("applyBasic").disabled = !basicModel || applying || appliedCapture === shot.captureId;
     el("basicValues").hidden = !basicModel;
     let status = table ? "Ready to export · 33-point 3D LUT" : "Select both inputs to build your LUT.";
+    if (regionMode() && shot.frame && ref.frame) {
+      status = table ? "Ready to export · LUT fitted to "+pairs.length+" paired region(s)." : "Add a region pair to build your LUT.";
+    }
     if (basicMode()) status = basicModel ? "Estimated Lumetri preview. Apply to see Premiere’s render." : "Capture the shot and choose a reference to calculate Basic Correction.";
     if (basicModel && appliedCapture === shot.captureId) status = "Correction applied. Capture a fresh frame to calculate another adjustment.";
     if (photoMode()) {
@@ -89,11 +295,13 @@
       if (photoModel) status = shot.bytes ? "Preset fitted to your photo. Preview is approximate." : "Preset estimated from the reference. Add a photo for a closer match.";
     }
     el("status").textContent = status;
+    updateRegions();
     updateSplit();
     scheduleRender();
   }
   function matchFrame() {
     sample(shot);
+    resetRegions();
     if (isVideo(shot.media)) el("sampleTime").textContent = "Matched at "+timeLabel(shot.media.currentTime);
     rebuild();
   }
@@ -123,6 +331,8 @@
     side.url = null;
     side.stats = null;
     side.bytes = null;
+    side.frame = null;
+    resetRegions();
     if (side === shot) {
       pixels = null;
       el("transport").hidden = true;
@@ -239,7 +449,7 @@
     if (!table && !photoModel) return;
     const stem = name => name.replace(/\.[^.]+$/,"").replace(/[^\p{L}\p{N}_-]+/gu,"-").slice(0,50) || "still";
     const link = document.createElement("a");
-    const name = (shot.bytes ? stem(shot.name)+"-to-" : "")+stem(ref.name)+"-"+el("strength").value+"pct";
+    const name = (shot.bytes ? stem(shot.name)+"-to-" : "")+stem(ref.name)+(regionMode() ? "-regions" : "")+"-"+el("strength").value+"pct";
     link.download = name+(photoModel ? ".xmp" : ".cube");
     const content = photoModel ? Lightroom.xmp(Lightroom.atStrength(photoModel,pct("strength")),name) : Grade.cube(table,pct("strength"));
     if (premiereHost) {
@@ -259,6 +469,7 @@
   };
   const clipTypes = el("shotFile").accept;
   function updateWorkflow() {
+    clearSuggestions();
     const photo = photoMode();
     el("intro").textContent = photo ? "Create a photo preset from a reference look. Add your own photo to fine-tune the match." : "Match a shot to a reference still and export a 3D LUT.";
     el("shotFile").accept = photo ? "image/*" : clipTypes;

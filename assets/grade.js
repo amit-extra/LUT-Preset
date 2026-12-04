@@ -71,15 +71,41 @@ const Grade = (() => {
     return colors[i].map((v, c) => mix(v, colors[next][c], pos-i));
   }
 
-  function build(source, target) {
+  function analyzeRegions(frame, points) {
+    const grid = 24;
+    const bytes = new Uint8ClampedArray(points.length*grid*grid*4);
+    const radius = regionRadius(frame);
+    let offset = 0;
+    for (const point of points) {
+      for (let row = 0; row < grid; row++) {
+        const y = clamp(Math.round(point.y + radius*(2*(row+.5)/grid-1)), 0, frame.height-1);
+        for (let col = 0; col < grid; col++) {
+          const x = clamp(Math.round(point.x + radius*(2*(col+.5)/grid-1)), 0, frame.width-1);
+          const start = 4*(y*frame.width+x);
+          bytes.set(frame.data.subarray(start,start+4),offset);
+          offset += 4;
+        }
+      }
+    }
+    return analyze(bytes);
+  }
+
+  const regionRadius = frame => Math.max(1,Math.min(frame.width,frame.height)*.05);
+
+  function build(source, target, pairedRegions = false) {
     const knots = toneKnots(source.quantiles, target.quantiles);
     const rows = Array.from({length:256}, (_, y) => {
       const index = knots.findIndex((k, i) => i > 0 && k[0] >= y);
       const [x0, y0] = knots[index-1], [x1, y1] = knots[index];
-      const mapped = mix(y0, y1, (y-x0)/(x1-x0));
+      const tone = mix(y0, y1, (y-x0)/(x1-x0));
+      // Small samples can have a narrow range. Bound their influence on the full frame.
+      const mapped = pairedRegions ? clamp(tone,y-46,y+46) : tone;
       const a = bandColor(source.colors, y), b = bandColor(target.colors, mapped);
-      const gain = clamp((b[2]+4)/(a[2]+4), 0.15, 2.8);
-      return [mapped-y, gain, b[0]-gain*a[0], b[1]-gain*a[1]];
+      const gain = pairedRegions ? clamp((b[2]+4)/(a[2]+4),.65,1.55) :
+        clamp((b[2]+4)/(a[2]+4),.15,2.8);
+      const red = b[0]-gain*a[0], blue = b[1]-gain*a[1];
+      return [mapped-y,gain,pairedRegions ? clamp(red,-24,24) : red,
+        pairedRegions ? clamp(blue,-24,24) : blue];
     });
     const table = new Float32Array(size**3*3);
     let offset = 0;
@@ -128,5 +154,5 @@ const Grade = (() => {
     }
     return lines.join('\n')+'\n';
   }
-  return {analyze, build, preview, cube};
+  return {analyze, analyzeRegions, regionRadius, build, preview, cube};
 })();
