@@ -51,6 +51,9 @@
         <label id="premiereModeLabel" class="workflow" hidden>Match with
           <select id="premiereMode"><option value="basic">Lumetri Basic Correction</option><option value="lut">3D LUT</option></select>
         </label>
+        <label class="workflow" id="matchModeLabel" hidden>Match using
+          <select id="matchMode"><option value="whole">Whole images</option><option value="regions">Paired regions</option></select>
+        </label>
         <label for="strength">Match strength <output id="strengthText">100%</output></label>
         <input id="strength" type="range" value="100" disabled>
         <details id="basicValues" hidden><summary>Calculated slider values</summary><p id="basicNumbers"></p></details>
@@ -60,6 +63,23 @@
       </div>
     </aside>
   </div>
+  <section class="panel" id="regionPanel" hidden aria-labelledby="regionTitle">
+    <div class="heading">
+      <h2 id="regionTitle">Pair comparable regions</h2>
+      <div><button type="button" id="undoRegion" disabled>Undo</button> <button type="button" id="clearRegions" disabled>Clear pairs</button></div>
+    </div>
+    <div class="region-ai">
+      <button type="button" id="suggestRegions">Suggest with AI</button>
+      <button type="button" id="useSuggestions" hidden>Use suggested pairs</button>
+      <button type="button" id="dismissSuggestions" hidden>Dismiss</button>
+    </div>
+    <p id="regionAiStatus" class="caption" role="status"></p>
+    <p id="regionHint" class="caption" role="status"></p>
+    <div class="region-grid">
+      <div><h3>Source frame</h3><canvas id="shotRegions" tabindex="0" aria-label="Source region picker. Use arrow keys to move and Enter to select."></canvas></div>
+      <div><h3>Reference photo</h3><canvas id="refRegions" tabindex="0" aria-label="Reference region picker. Use arrow keys to move and Enter to select."></canvas></div>
+    </div>
+  </section>
   <details id="resolveHelp"><summary>How to apply the grade in Resolve Free</summary>
     <ol>
       <li>Use a reference and source frame in the same SDR display space. For log or RAW, first normalize your shot in Resolve and export a PNG still from the Gallery. This also works for clips your browser cannot decode.</li>

@@ -1,11 +1,11 @@
 "use strict";
 const scope = self.registration.scope;
 const cachePrefix = "stillmatch|" + scope + "|";
-const cacheName = cachePrefix + "v1";
+const cacheName = cachePrefix + "v3";
 const entry = new URL("index.html", scope).href;
 const files = [
   "index.html", "manifest.webmanifest", "assets/style.css", "assets/install.js",
-  "assets/grade.js", "assets/basic.js", "assets/lightroom.js", "assets/app.js",
+  "assets/grade.js", "assets/region-ai.mjs", "assets/basic.js", "assets/lightroom.js", "assets/app.js",
   "assets/icon-192.png", "assets/icon-512.png"
 ].map(path => new URL(path, scope).href);
 
